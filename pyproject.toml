@@ -1,7 +1,47 @@
 [project]
-name = "nix-templates-python-uv2nix"
+name = "ptb-postgres-persistence"
 version = "0.1.0"
-description = "Add your description here"
+description = "PostgreSQL persistence backend for python-telegram-bot"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "psycopg[binary]>=3.3.10",
+    "python-telegram-bot>=22.8",
+    "sqlalchemy>=2.1.10",
+]
+
+[project.urls]
+Repository = "https://github.com/heyzec/ptb-postgres-persistence"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-postgresql>=11.0.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "" # not using src/ convention
+
+[tool.pyright]
+# == Python common rules ==
+reportUnusedCallResult = false
+reportExplicitAny = false
+reportAny = true
+
+# == For this repo ==
+# PTB objects (e.g. Update) have nullable attributes, checks would be unwieldy
+reportOptionalMemberAccess = false
+
+
+[tool.ruff.lint]
+extend-select = ["I"] # sort imports
+
+[tool.pytest.ini_options]
+# Test temp files, incl. Postgres data, in RAM
+addopts = ["--basetemp=/dev/shm/ptb-postgres-persistence-tests"]

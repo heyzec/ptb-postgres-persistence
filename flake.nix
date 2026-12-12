@@ -1,6 +1,7 @@
 # See uv2nix docs: https://pyproject-nix.github.io/uv2nix/
 {
-  description = "Python dev shell using uv2nix declaratively";
+  description = "PostgreSQL persistence backend for python-telegram-bot";
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     pyproject-nix = {
@@ -28,6 +29,9 @@
       workspaceRoot = pkgs.lib.sourceByRegex ./. [
         "pyproject.toml"
         "uv.lock"
+        "README.md"
+        "LICENSE"
+        "ptb_postgres_persistence(/.*)?"
       ];
       workspace = inputs.uv2nix.lib.workspace.loadWorkspace {inherit workspaceRoot;};
       overlay = workspace.mkPyprojectOverlay {
@@ -41,44 +45,55 @@
         ]
       );
     in
-      pythonSet.mkVirtualEnv "py-venv" workspace.deps.default;
+      pythonSet.mkVirtualEnv "py-venv" workspace.deps.all;
   in {
     devShells = nixpkgs.lib.genAttrs systems (system: {
       default = let
         pkgs = nixpkgs.legacyPackages.${system};
         venv = mkVenv pkgs;
-      in (pkgs.mkShellNoCC {
-        packages = with pkgs; [
-          uv
-          venv
-          basedpyright
-        ];
+      in
+        pkgs.mkShellNoCC {
+          packages =
+            [venv]
+            ++ (with pkgs; [
+              just
+              uv
+              basedpyright
+              ruff
+            ]);
 
-        # https://pyproject-nix.github.io/uv2nix/usage/getting-started.html
-        env = {
-          UV_NO_SYNC = "1"; # uv to not install .venv (same as --no-sync)
-          UV_PYTHON = pkgs.python3.interpreter; # uv to use Nix's interpreter (must match mkVenv)
-          UV_PYTHON_DOWNLOADS = "never"; # uv to not manage Python interpreters
+          # https://pyproject-nix.github.io/uv2nix/usage/getting-started.html
+          env = {
+            UV_NO_SYNC = "1"; # uv to not install .venv (same as --no-sync)
+            UV_PYTHON = pkgs.python3.interpreter; # uv to use Nix's interpreter (must match mkVenv)
+            UV_PYTHON_DOWNLOADS = "never"; # uv to not manage Python interpreters
+          };
+
+          shellHook = ''
+            # Eliminate side effects from Nixpkgs Python builders
+            unset PYTHONPATH
+          '';
         };
-
-        shellHook = ''
-          # Eliminate side effects from Nixpkgs Python builders
-          unset PYTHONPATH
-        '';
-      });
     });
-    # Uncomment and define below when needed
-    # packages = nixpkgs.lib.genAttrs systems (system: {
-    #   default = let
-    #     pkgs = nixpkgs.legacyPackages.${system};
-    #     venv = mkVenv pkgs;
-    #   in
-    #     pkgs.writeShellApplication {
-    #       name = "app";
-    #       text = ''
-    #         exec ${venv}/bin/python main.py "$@"
-    #       '';
-    #     };
-    # });
+
+    checks = nixpkgs.lib.genAttrs systems (system: let
+      pkgs = nixpkgs.legacyPackages.${system};
+      venv = mkVenv pkgs;
+      src = pkgs.lib.sourceByRegex ./. [
+        "pyproject.toml"
+        "uv.lock"
+        "schema.sql"
+        "ptb_postgres_persistence(/.*)?"
+        "tests(/.*)?"
+      ];
+    in {
+      pytest = pkgs.runCommand "pytest" {
+        nativeBuildInputs = [venv pkgs.postgresql];
+      } ''
+        cd ${src}
+        PYTHONDONTWRITEBYTECODE=1 pytest -p no:cacheprovider
+        touch $out
+      '';
+    });
   };
 }
